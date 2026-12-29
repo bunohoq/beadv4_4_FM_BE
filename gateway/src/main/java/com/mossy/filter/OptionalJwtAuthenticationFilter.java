@@ -9,6 +9,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 // (비로그인 + 로그인 모두 허용하는 공개 API에서 유저 식별용)
 @Slf4j
 @Component("OptionalJwtAuthenticationFilter")
@@ -56,9 +58,9 @@ public class OptionalJwtAuthenticationFilter extends AbstractGatewayFilterFactor
                                 requestBuilder.header("X-Seller-Id", sellerId.toString());
                             }
 
-                            String role = claims.get("role", String.class);
-                            if (role != null) {
-                                requestBuilder.header("X-User-Role", role);
+                            List<String> roles = jwtProvider.getRoles(claims);
+                            if (!roles.isEmpty()) {
+                                requestBuilder.header("X-User-Role", String.join(",", roles));
                             }
 
                             log.debug("Optional JWT 인증 성공: userId={}", userId);

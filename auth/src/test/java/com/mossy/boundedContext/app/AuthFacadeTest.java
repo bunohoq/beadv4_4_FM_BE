@@ -1,5 +1,6 @@
 package com.mossy.boundedContext.app;
 
+import com.mossy.boundedContext.in.dto.response.TokenResponse;
 import com.mossy.boundedContext.out.dto.OAuth2UserDTO;
 import com.mossy.boundedContext.out.dto.response.SocialLonginResponse;
 import com.mossy.boundedContext.out.external.MemberFeignClient;
@@ -13,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -55,9 +57,20 @@ class AuthFacadeTest {
         verify(memberFeignClient).rollbackSocialLogin(1L);
     }
 
+    @Test
+    @DisplayName("판매자가 소셜로 로그인하면 판매자 역할과 sellerId로 토큰을 발급한다")
+    void sellerKeepsRolesAndSellerId() {
+        List<String> roles = List.of("USER", "SELLER");
+        given(memberFeignClient.processSocialLogin(SOCIAL_USER)).willReturn(
+                new SocialLonginResponse(1L, "user@example.com", "사용자", roles, 10L, false));
+        given(issueTokenUseCase.execute(1L, roles, 10L)).willReturn(new TokenResponse("access", "refresh"));
+
+        assertThat(authFacade.upsertUserAndIssueToken(SOCIAL_USER).accessToken()).isEqualTo("access");
+    }
+
     private void givenTokenIssueFails(boolean isNewUser) {
         given(memberFeignClient.processSocialLogin(SOCIAL_USER)).willReturn(
-                new SocialLonginResponse(1L, "user@example.com", "사용자", List.of("USER"), isNewUser));
+                new SocialLonginResponse(1L, "user@example.com", "사용자", List.of("USER"), null, isNewUser));
         given(issueTokenUseCase.execute(anyLong(), any(), any()))
                 .willThrow(new IllegalStateException("Redis 연결 실패"));
     }

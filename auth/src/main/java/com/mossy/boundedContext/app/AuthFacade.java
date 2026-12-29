@@ -65,7 +65,7 @@ public class AuthFacade {
 
         // 2단계: 토큰 발급 - 실패 시 신규 회원만 member 보상 트랜잭션 호출
         try {
-            TokenResponse tokens = issueTokenUseCase.execute(user.id(), List.of("USER"), null);
+            TokenResponse tokens = issueTokenUseCase.execute(user.id(), user.roles(), user.sellerId());
             return new LoginResponse(tokens.accessToken(), tokens.refreshToken(), user.isNewUser());
         } catch (Exception e) {
             log.error("토큰 발급 실패: userId={}, isNewUser={}, error={}", user.id(), user.isNewUser(), e.getMessage(), e);

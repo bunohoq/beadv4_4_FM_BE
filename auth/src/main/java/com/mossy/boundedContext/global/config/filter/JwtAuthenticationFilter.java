@@ -15,6 +15,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 
 @Slf4j
 @Component
@@ -33,10 +34,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (StringUtils.hasText(token) && jwtProvider.verifyToken(token)) {
                 Long userId = jwtProvider.getUserId(token);
-                String role = jwtProvider.getRole(token);
+                List<String> roles = jwtProvider.getRoles(token);
                 Long sellerId = jwtProvider.getSellerId(token);
 
-                UserDetailsImpl userDetails = new UserDetailsImpl(userId, role, sellerId);
+                UserDetailsImpl userDetails = new UserDetailsImpl(userId, roles, sellerId);
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(

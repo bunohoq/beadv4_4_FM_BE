@@ -74,12 +74,13 @@ public interface UserMapper {
         );
     }
 
-    default SocialLonginResponse toSocialLoginResponse(User user, List<String> roleNames, boolean isNewUser) {
+    default SocialLonginResponse toSocialLoginResponse(User user, List<String> roleNames, Long sellerId, boolean isNewUser) {
         return new SocialLonginResponse(
                 user.getId(),
                 user.getEmail(),
                 user.getName(),
                 roleNames,
+                sellerId,
                 isNewUser
         );
     }

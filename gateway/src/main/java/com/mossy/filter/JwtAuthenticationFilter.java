@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -87,10 +88,10 @@ public class JwtAuthenticationFilter extends AbstractGatewayFilterFactory<JwtAut
                     requestBuilder.header("X-Seller-Id", sellerId.toString());
                 }
 
-                // 6. role이 토큰에 포함되어 있으면 X-User-Role 헤더도 추가
-                String role = claims.get("role", String.class);
-                if (role != null) {
-                    requestBuilder.header("X-User-Role", role);
+                // 6. roles가 토큰에 포함되어 있으면 X-User-Role 헤더도 추가 (쉼표로 구분)
+                List<String> roles = jwtProvider.getRoles(claims);
+                if (!roles.isEmpty()) {
+                    requestBuilder.header("X-User-Role", String.join(",", roles));
                 }
 
                 ServerHttpRequest mutatedRequest = requestBuilder.build();

@@ -1,10 +1,12 @@
 package com.mossy.boundedContext.app.user;
 
 import com.mossy.boundedContext.in.dto.OAuth2UserDto;
+import com.mossy.boundedContext.domain.seller.SourceSeller;
 import com.mossy.boundedContext.domain.user.User;
 import com.mossy.boundedContext.domain.user.UserSocialAccount;
 import com.mossy.boundedContext.app.mapper.UserMapper;
 import com.mossy.boundedContext.out.external.dto.response.SocialLonginResponse;
+import com.mossy.boundedContext.out.repository.seller.SellerRepository;
 import com.mossy.boundedContext.out.repository.user.RoleRepository;
 import com.mossy.boundedContext.out.repository.user.UserRepository;
 import com.mossy.boundedContext.out.repository.user.UserSocialAccountRepository;
@@ -29,6 +31,7 @@ public class ProcessSocialLoginUseCase {
     private final UserRepository userRepository;
     private final UserSocialAccountRepository socialAccountRepository;
     private final RoleRepository roleRepository;
+    private final SellerRepository sellerRepository;
     private final UserMapper mapper;
 
     @Transactional
@@ -57,7 +60,7 @@ public class ProcessSocialLoginUseCase {
                 }
                 // 이미 현재 유저에 연동되어 있음
                 User user = existingSocialAccount.get().getUser();
-                return mapper.toSocialLoginResponse(user, extractRoleNames(user), false);
+                return toResponse(user, false);
             }
             
             // 연동 수행
@@ -65,7 +68,7 @@ public class ProcessSocialLoginUseCase {
                     .orElseThrow(() -> new DomainException(ErrorCode.USER_NOT_FOUND));
             
             saveSocialAccount(user, provider, providerId, email);
-            return mapper.toSocialLoginResponse(user, extractRoleNames(user), false);
+            return toResponse(user, false);
         }
 
         // 1. 일반 로그인: 이미 연동된 소셜 계정이 있으면 → 해당 유저로 로그인
@@ -77,7 +80,7 @@ public class ProcessSocialLoginUseCase {
             // PENDING 유저(추가정보 미입력 후 뒤로가기) → isNewUser=true로 다시 추가정보 입력 안내
             boolean needsAdditionalInfo = user.isPending();
             log.info("기존 소셜 계정으로 로그인: userId={}, provider={}, pending={}", user.getId(), provider, needsAdditionalInfo);
-            return mapper.toSocialLoginResponse(user, extractRoleNames(user), needsAdditionalInfo);
+            return toResponse(user, needsAdditionalInfo);
         }
 
         // 2. 일반 로그인: 동일 이메일 유저 조회 → 있으면 자동 연동 방지 (에러 발생)
@@ -89,7 +92,7 @@ public class ProcessSocialLoginUseCase {
 
         // 3. 신규 유저 생성 + 소셜 계정 생성
         User newUser = createNewSocialUser(userDTO);
-        return mapper.toSocialLoginResponse(newUser, extractRoleNames(newUser), true);
+        return toResponse(newUser, true);
     }
 
     // 소셜 계정을 repository에 직접 저장 - 중복이면 저장하지 않음
@@ -138,6 +141,15 @@ public class ProcessSocialLoginUseCase {
 
         log.info("✅ 신규 소셜 유저 생성 완료: userId={}, provider={}", savedUser.getId(), userDTO.provider());
         return savedUser;
+    }
+
+    // 이메일 로그인과 같이 판매자면 sellerId를 함께 내려준다
+    private SocialLonginResponse toResponse(User user, boolean isNewUser) {
+        List<String> roles = extractRoleNames(user);
+        Long sellerId = roles.contains(RoleCode.SELLER.name())
+                ? sellerRepository.findByUserId(user.getId()).map(SourceSeller::getId).orElse(null)
+                : null;
+        return mapper.toSocialLoginResponse(user, roles, sellerId, isNewUser);
     }
 
     private List<String> extractRoleNames(User user) {
