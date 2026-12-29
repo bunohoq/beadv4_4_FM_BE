@@ -147,28 +147,19 @@ public class ProcessSocialLoginUseCase {
     }
 
     /**
-     * 보상 트랜잭션 - auth에서 토큰 발급 실패 시 호출
-     * isNewUser=true인 경우만 유저 자체를 삭제
-     * isNewUser=false(기존 유저에 소셜 연동)인 경우는 추가된 소셜 계정만 삭제
+     * 보상 트랜잭션 - auth에서 신규 회원의 토큰 발급에 실패했을 때 호출
+     * 추가정보 입력 전(PENDING)인 회원만 삭제하고, 가입을 마친 회원은 건드리지 않는다
      */
     @Transactional
     public void rollback(Long userId) {
         userRepository.findById(userId).ifPresent(user -> {
-            boolean isOnlySocialUser = user.getPassword() == null || user.getPassword().isBlank();
-
-            if (isOnlySocialUser) {
-                // 소셜 전용 신규 유저 → 소셜 계정 먼저 명시적 삭제 후 유저 삭제
-                log.warn("소셜 로그인 보상 트랜잭션 - 신규 유저 삭제: userId={}", userId);
-                socialAccountRepository.deleteAll(
-                    socialAccountRepository.findAllByUserId(userId)
-                );
-                userRepository.delete(user);
-            } else {
-                // 기존 일반 유저에 소셜 연동된 경우 → 마지막으로 추가된 소셜 계정만 삭제
-                log.warn("소셜 로그인 보상 트랜잭션 - 소셜 계정 연동 해제: userId={}", userId);
-                socialAccountRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
-                        .ifPresent(socialAccountRepository::delete);
+            if (!user.isPending()) {
+                log.warn("소셜 로그인 보상 트랜잭션 생략 - 가입을 마친 회원: userId={}", userId);
+                return;
             }
+            log.warn("소셜 로그인 보상 트랜잭션 - 신규 유저 삭제: userId={}", userId);
+            socialAccountRepository.deleteAll(socialAccountRepository.findAllByUserId(userId));
+            userRepository.delete(user);
         });
     }
 }

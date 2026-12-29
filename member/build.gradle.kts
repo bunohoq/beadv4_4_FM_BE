@@ -39,6 +39,7 @@ dependencies {
     // 테스트
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Feign Client 추가
     implementation("org.springframework.cloud:spring-cloud-starter-openfeign:4.2.0")
