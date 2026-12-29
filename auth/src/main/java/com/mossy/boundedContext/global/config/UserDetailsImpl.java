@@ -21,16 +21,17 @@ public class UserDetailsImpl implements UserDetails {
     private final boolean enabled;
 
     // OAuth2 로그인 및 JWT 인증용 생성자 (최소 정보)
-    public UserDetailsImpl(Long userId, String role, Long sellerId) {
+    public UserDetailsImpl(Long userId, List<String> roles, Long sellerId) {
+        List<String> granted = roles.isEmpty() ? List.of("USER") : roles;
         this.userId = userId;
         this.email = null;
         this.password = null;
-        this.role = role != null ? role : "USER";
+        this.role = granted.getFirst();
         this.sellerId = sellerId;
         this.enabled = true;
-        this.authorities = Collections.singletonList(
-                new SimpleGrantedAuthority("ROLE_" + (role != null ? role : "USER"))
-        );
+        this.authorities = granted.stream()
+                .map(r -> new SimpleGrantedAuthority("ROLE_" + r))
+                .toList();
     }
 
     // 기존 로그인 생성자 (일반 로그인용 - 이메일/비밀번호)

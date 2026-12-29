@@ -7,6 +7,7 @@ public record SocialLonginResponse(
         String email,
         String name,
         List<String> roles,
+        Long sellerId,
         boolean isNewUser
 ) {
 }

@@ -2,7 +2,6 @@ package com.mossy.security.jwt;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.stereotype.Component;
 
@@ -10,6 +9,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
+import java.util.List;
 
 @Component
 public class JwtProvider {
@@ -20,35 +20,6 @@ public class JwtProvider {
     public JwtProvider(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
         this.key = Keys.hmacShaKeyFor(jwtProperties.secret().getBytes(StandardCharsets.UTF_8));
-    }
-
-    public String createAccessToken(Long userId, String role, Long sellerId) {
-        return createToken(userId, role, sellerId, jwtProperties.accessTokenExpireMs());
-    }
-
-    public String createRefreshToken(Long userId) {
-        return createToken(userId, null,null, jwtProperties.refreshTokenExpireMs());
-    }
-
-    public String createToken(Long userId, String role, Long sellerId, long expireMs) {
-        Date now = new Date();
-        Date expiry = new Date(now.getTime() + expireMs);
-
-        var builder = Jwts.builder()
-                .setSubject(String.valueOf(userId))
-                .setIssuedAt(now)
-                .setExpiration(expiry)
-                .signWith(key, SignatureAlgorithm.HS256);
-
-        if (role != null) {
-            builder.claim("role", role);
-        }
-
-        if (sellerId != null) {
-            builder.claim("seller_id", sellerId);
-        }
-
-        return builder.compact();
     }
 
     public Claims parseClaims(String token) {
@@ -88,9 +59,10 @@ public class JwtProvider {
         return Long.valueOf(subject);
     }
 
-    // 3. 토큰에서 바로 Role 추출 (추가해두면 Gateway 필터에서 쓰기 좋습니다)
-    public String getRole(String token) {
-        return parseClaims(token).get("role", String.class);
+    // 3. auth가 발급한 roles 클레임 추출 (없으면 빈 목록)
+    public List<String> getRoles(Claims claims) {
+        List<?> roles = claims.get("roles", List.class);
+        return roles == null ? List.of() : roles.stream().map(String::valueOf).toList();
     }
 }
 

@@ -63,20 +63,26 @@ public class AuthFacade {
             throw new DomainException(ErrorCode.MEMBER_SERVICE_UNAVAILABLE);
         }
 
-        // 2단계: 토큰 발급 - 실패 시 member 보상 트랜잭션 호출
+        // 2단계: 토큰 발급 - 실패 시 신규 회원만 member 보상 트랜잭션 호출
         try {
-            TokenResponse tokens = issueTokenUseCase.execute(user.id(), List.of("USER"), null);
+            TokenResponse tokens = issueTokenUseCase.execute(user.id(), user.roles(), user.sellerId());
             return new LoginResponse(tokens.accessToken(), tokens.refreshToken(), user.isNewUser());
         } catch (Exception e) {
-            log.error("토큰 발급 실패, member 보상 트랜잭션 실행: userId={}, error={}", user.id(), e.getMessage(), e);
-            try {
-                memberFeignClient.rollbackSocialLogin(user.id());
-                log.info("member 보상 트랜잭션 완료: userId={}", user.id());
-            } catch (Exception rollbackEx) {
-                // 롤백 자체가 실패해도 로그만 남기고 원래 에러를 던짐
-                log.error("member 보상 트랜잭션 실패 (수동 정리 필요): userId={}, error={}", user.id(), rollbackEx.getMessage());
+            log.error("토큰 발급 실패: userId={}, isNewUser={}, error={}", user.id(), user.isNewUser(), e.getMessage(), e);
+            if (user.isNewUser()) {
+                rollbackNewUser(user.id());
             }
             throw new DomainException(ErrorCode.MEMBER_SERVICE_UNAVAILABLE);
+        }
+    }
+
+    // 보상이 실패해도 로그만 남기고 호출한 쪽에서 원래 에러를 던진다
+    private void rollbackNewUser(Long userId) {
+        try {
+            memberFeignClient.rollbackSocialLogin(userId);
+            log.info("member 보상 트랜잭션 완료: userId={}", userId);
+        } catch (Exception e) {
+            log.error("member 보상 트랜잭션 실패 (수동 정리 필요): userId={}, error={}", userId, e.getMessage());
         }
     }
 

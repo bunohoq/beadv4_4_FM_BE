@@ -1,10 +1,12 @@
 package com.mossy.boundedContext.app.user;
 
 import com.mossy.boundedContext.in.dto.OAuth2UserDto;
+import com.mossy.boundedContext.domain.seller.SourceSeller;
 import com.mossy.boundedContext.domain.user.User;
 import com.mossy.boundedContext.domain.user.UserSocialAccount;
 import com.mossy.boundedContext.app.mapper.UserMapper;
 import com.mossy.boundedContext.out.external.dto.response.SocialLonginResponse;
+import com.mossy.boundedContext.out.repository.seller.SellerRepository;
 import com.mossy.boundedContext.out.repository.user.RoleRepository;
 import com.mossy.boundedContext.out.repository.user.UserRepository;
 import com.mossy.boundedContext.out.repository.user.UserSocialAccountRepository;
@@ -29,6 +31,7 @@ public class ProcessSocialLoginUseCase {
     private final UserRepository userRepository;
     private final UserSocialAccountRepository socialAccountRepository;
     private final RoleRepository roleRepository;
+    private final SellerRepository sellerRepository;
     private final UserMapper mapper;
 
     @Transactional
@@ -57,7 +60,7 @@ public class ProcessSocialLoginUseCase {
                 }
                 // 이미 현재 유저에 연동되어 있음
                 User user = existingSocialAccount.get().getUser();
-                return mapper.toSocialLoginResponse(user, extractRoleNames(user), false);
+                return toResponse(user, false);
             }
             
             // 연동 수행
@@ -65,7 +68,7 @@ public class ProcessSocialLoginUseCase {
                     .orElseThrow(() -> new DomainException(ErrorCode.USER_NOT_FOUND));
             
             saveSocialAccount(user, provider, providerId, email);
-            return mapper.toSocialLoginResponse(user, extractRoleNames(user), false);
+            return toResponse(user, false);
         }
 
         // 1. 일반 로그인: 이미 연동된 소셜 계정이 있으면 → 해당 유저로 로그인
@@ -77,7 +80,7 @@ public class ProcessSocialLoginUseCase {
             // PENDING 유저(추가정보 미입력 후 뒤로가기) → isNewUser=true로 다시 추가정보 입력 안내
             boolean needsAdditionalInfo = user.isPending();
             log.info("기존 소셜 계정으로 로그인: userId={}, provider={}, pending={}", user.getId(), provider, needsAdditionalInfo);
-            return mapper.toSocialLoginResponse(user, extractRoleNames(user), needsAdditionalInfo);
+            return toResponse(user, needsAdditionalInfo);
         }
 
         // 2. 일반 로그인: 동일 이메일 유저 조회 → 있으면 자동 연동 방지 (에러 발생)
@@ -89,7 +92,7 @@ public class ProcessSocialLoginUseCase {
 
         // 3. 신규 유저 생성 + 소셜 계정 생성
         User newUser = createNewSocialUser(userDTO);
-        return mapper.toSocialLoginResponse(newUser, extractRoleNames(newUser), true);
+        return toResponse(newUser, true);
     }
 
     // 소셜 계정을 repository에 직접 저장 - 중복이면 저장하지 않음
@@ -140,6 +143,15 @@ public class ProcessSocialLoginUseCase {
         return savedUser;
     }
 
+    // 이메일 로그인과 같이 판매자면 sellerId를 함께 내려준다
+    private SocialLonginResponse toResponse(User user, boolean isNewUser) {
+        List<String> roles = extractRoleNames(user);
+        Long sellerId = roles.contains(RoleCode.SELLER.name())
+                ? sellerRepository.findByUserId(user.getId()).map(SourceSeller::getId).orElse(null)
+                : null;
+        return mapper.toSocialLoginResponse(user, roles, sellerId, isNewUser);
+    }
+
     private List<String> extractRoleNames(User user) {
         return user.getUserRoles().stream()
                 .map(ur -> ur.getRole().getCode().name())
@@ -147,28 +159,19 @@ public class ProcessSocialLoginUseCase {
     }
 
     /**
-     * 보상 트랜잭션 - auth에서 토큰 발급 실패 시 호출
-     * isNewUser=true인 경우만 유저 자체를 삭제
-     * isNewUser=false(기존 유저에 소셜 연동)인 경우는 추가된 소셜 계정만 삭제
+     * 보상 트랜잭션 - auth에서 신규 회원의 토큰 발급에 실패했을 때 호출
+     * 추가정보 입력 전(PENDING)인 회원만 삭제하고, 가입을 마친 회원은 건드리지 않는다
      */
     @Transactional
     public void rollback(Long userId) {
         userRepository.findById(userId).ifPresent(user -> {
-            boolean isOnlySocialUser = user.getPassword() == null || user.getPassword().isBlank();
-
-            if (isOnlySocialUser) {
-                // 소셜 전용 신규 유저 → 소셜 계정 먼저 명시적 삭제 후 유저 삭제
-                log.warn("소셜 로그인 보상 트랜잭션 - 신규 유저 삭제: userId={}", userId);
-                socialAccountRepository.deleteAll(
-                    socialAccountRepository.findAllByUserId(userId)
-                );
-                userRepository.delete(user);
-            } else {
-                // 기존 일반 유저에 소셜 연동된 경우 → 마지막으로 추가된 소셜 계정만 삭제
-                log.warn("소셜 로그인 보상 트랜잭션 - 소셜 계정 연동 해제: userId={}", userId);
-                socialAccountRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
-                        .ifPresent(socialAccountRepository::delete);
+            if (!user.isPending()) {
+                log.warn("소셜 로그인 보상 트랜잭션 생략 - 가입을 마친 회원: userId={}", userId);
+                return;
             }
+            log.warn("소셜 로그인 보상 트랜잭션 - 신규 유저 삭제: userId={}", userId);
+            socialAccountRepository.deleteAll(socialAccountRepository.findAllByUserId(userId));
+            userRepository.delete(user);
         });
     }
 }

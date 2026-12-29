@@ -18,7 +18,7 @@ public class JwtProvider {
     private final SecretKey key;
     private final JwtProperties jwtProperties;
 
-    private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_ROLES = "roles";
     private static final String CLAIM_SELLER_ID = "seller_id";
 
 
@@ -41,11 +41,11 @@ public class JwtProvider {
                 .signWith(key);
 
         if (roles != null && !roles.isEmpty()) {
-            builder.claim("roles", roles);
+            builder.claim(CLAIM_ROLES, roles);
         }
 
         if (sellerId != null) {
-            builder.claim("seller_id", sellerId);
+            builder.claim(CLAIM_SELLER_ID, sellerId);
         }
 
         return builder.compact();
@@ -70,22 +70,14 @@ public class JwtProvider {
     }
 
     //AccessToken 인가에 사용
-    public String getRole(String token) {
-        return parseClaims(token).get(CLAIM_ROLE, String.class);
+    public List<String> getRoles(String token) {
+        List<?> roles = parseClaims(token).get(CLAIM_ROLES, List.class);
+        return roles == null ? List.of() : roles.stream().map(String::valueOf).toList();
     }
 
     //seller 관련 인가
     public Long getSellerId(String token) {
         return parseClaims(token).get(CLAIM_SELLER_ID, Long.class);
-    }
-
-    public JwtUserClaim getUserClaim(String token) {
-        Claims claims = parseClaims(token);
-        return new JwtUserClaim(
-                Long.valueOf(claims.getSubject()),
-                claims.get(CLAIM_ROLE, String.class),
-                claims.get(CLAIM_SELLER_ID, Long.class)
-        );
     }
 
     public boolean verifyToken(String token) {
